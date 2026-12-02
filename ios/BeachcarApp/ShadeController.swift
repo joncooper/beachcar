@@ -188,6 +188,13 @@ final class ShadeController: ObservableObject {
       idx = min(idx, max(keys.count - 1, 0))
       completionOpen = !keys.isEmpty
     }
+
+    // A refresh can bring new picks in after completion; don't leave them
+    // stuck behind the completion screen.
+    if completionOpen, let next = keys.indices.first(where: { !reviewedKeys.contains(keys[$0]) }) {
+      completionOpen = false
+      idx = next
+    }
   }
 
   func reviewDragChanged(_ value: DragGesture.Value, width: CGFloat) {

@@ -48,6 +48,8 @@ struct ShadeListOverlay: View {
   let feedbackByKey: [String: FeedbackRecord]
   let api: AuctionAPI
   let geo: FeedGeometry
+  let publishLabel: String
+  var onRefresh: (() -> Void)? = nil
   @AccessibilityFocusState private var headerFocused: Bool
 
   private var pulling: Bool { controller.mode == .list && controller.dragging }
@@ -140,6 +142,18 @@ struct ShadeListOverlay: View {
           .foregroundStyle(BC.muted)
       }
       Spacer()
+      if let onRefresh {
+        Button(action: onRefresh) {
+          Image(systemName: "arrow.clockwise")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(BC.white)
+            .frame(width: 44, height: 44)
+            .background(Color.white.opacity(0.08), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Check for new picks")
+        .accessibilityIdentifier("shade-list-refresh")
+      }
       Button(action: controller.closeList) {
         Image(systemName: Icon.closeList)
           .font(.system(size: 15, weight: .semibold))
@@ -155,16 +169,12 @@ struct ShadeListOverlay: View {
   }
 
   private var subtitle: String {
-    var parts = "\(cars.count) cars · updated \(updatedLabel)"
+    var parts = "\(cars.count) cars · published \(publishLabel)"
     var tail: [String] = []
     if nLiked > 0 { tail.append("\(nLiked) liked") }
     if nStar > 0 { tail.append("\(nStar) loved") }
     if !tail.isEmpty { parts += " · " + tail.joined(separator: " · ") }
     return parts
-  }
-
-  private var updatedLabel: String {
-    "8:00 AM"
   }
 
   private var filters: some View {
@@ -348,6 +358,7 @@ struct ShadeListOverlay: View {
   private func compareRows(_ left: ListDisplayRow, _ right: ListDisplayRow) -> Bool {
     switch controller.listSort {
     case .rank:
+      if left.car.isEnded != right.car.isEnded { return !left.car.isEnded }
       return left.displayIndex < right.displayIndex
     case .endingSoon:
       return compareOptionalText(endSortValue(left.car), endSortValue(right.car), left.displayIndex, right.displayIndex)
@@ -357,6 +368,7 @@ struct ShadeListOverlay: View {
       if leftBid != rightBid { return leftBid < rightBid }
       return left.displayIndex < right.displayIndex
     case .value:
+      if left.car.valueVerified != right.car.valueVerified { return left.car.valueVerified }
       if left.car.valuePosition != right.car.valuePosition {
         return left.car.valuePosition < right.car.valuePosition
       }
@@ -459,10 +471,10 @@ private struct ListRow: View {
         Text(car.bid).font(.archivo(15.5, .extrabold)).foregroundStyle(BC.white).lineLimit(1)
         Text(car.shadeTime)
           .font(.mono(9.5, bold: true))
-          .foregroundStyle(car.endsSoon ? BC.white : BC.star)
+          .foregroundStyle(car.endsSoon ? BC.white : (car.isEnded ? BC.muted : BC.star))
           .padding(.horizontal, 7)
           .frame(minHeight: 25)
-          .background(car.endsSoon ? BC.danger : BC.star.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .background(car.endsSoon ? BC.danger : (car.isEnded ? Color.white.opacity(0.06) : BC.star.opacity(0.1)), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         Text(car.kindLabel).font(.mono(9, bold: true)).foregroundStyle(BC.muted).lineLimit(1)
       }
     }

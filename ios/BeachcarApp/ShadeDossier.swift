@@ -350,18 +350,34 @@ struct ShadeReviewPage: View {
           marketCol("Fair hammer", conciseMarketValue(car.fair, removing: [" fair hammer", " fair"]), BC.white)
           marketCol("My stop", conciseMarketValue(car.ceiling, removing: ["Stop around ", "Stop "]), BC.danger)
         }
-        VStack(alignment: .leading, spacing: 0) {
-          MeterScale().padding(.bottom, 7)
-          ValueMeter(position: car.valuePosition, trackHeight: 9)
-          HStack {
-            (Text("Confidence: ").foregroundStyle(BC.white.opacity(0.58)) + Text(car.confidenceLabel).foregroundStyle(BC.white).fontWeight(.heavy))
-              .font(.archivo(12, .medium))
-            Spacer()
-            if let upside = car.upsideLabel {
-              Text(upside).font(.archivo(12, .extrabold)).foregroundStyle(BC.accent)
+        if car.valueVerified {
+          VStack(alignment: .leading, spacing: 0) {
+            MeterScale().padding(.bottom, 7)
+            ValueMeter(position: car.valuePosition, trackHeight: 9)
+            HStack {
+              (Text("Confidence: ").foregroundStyle(BC.white.opacity(0.58)) + Text(car.confidenceLabel).foregroundStyle(BC.white).fontWeight(.heavy))
+                .font(.archivo(12, .medium))
+              Spacer()
+              if let upside = car.upsideLabel {
+                Text(upside).font(.archivo(12, .extrabold)).foregroundStyle(BC.accent)
+              }
             }
+            .padding(.top, 11)
           }
-          .padding(.top, 11)
+        } else {
+          HStack(spacing: 7) {
+            Image(systemName: "questionmark.circle")
+              .font(.system(size: 12, weight: .bold))
+            Text("Value unverified")
+              .font(.archivo(12.5, .bold))
+            Text("· no comps or value score yet")
+              .font(.archivo(12, .medium))
+              .foregroundStyle(BC.white.opacity(0.58))
+          }
+          .foregroundStyle(BC.white.opacity(0.86))
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel("Value unverified; no comps or value score yet")
+          .accessibilityIdentifier("shade-value-unverified")
         }
       }
     }

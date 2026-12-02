@@ -198,7 +198,11 @@ struct ShadeSurface: View {
       sourceSummary: store.run?.sourceSummary,
       feedbackByKey: store.feedbackByKey,
       api: store.api,
-      geo: geo
+      geo: geo,
+      publishLabel: store.generatedLabel,
+      onRefresh: {
+        Task { await store.load(tokenProvider: tokenProvider, cacheScope: cacheScope) }
+      }
     )
 
     if controller.galleryOpen, let car = currentCar {
@@ -271,7 +275,7 @@ struct ShadeSurface: View {
     if let error = store.errorMessage, !error.isEmpty {
       return ("Sync issue\(cachedTail)\(queuedTail) · \(error)", "exclamationmark.triangle.fill", BC.danger)
     }
-    if store.agentRun?.status == .failed {
+    if store.agentRun?.status == .failed, runFailureIsCurrent {
       return ("Run failed\(cachedTail)\(queuedTail)", "exclamationmark.triangle.fill", BC.danger)
     }
     if store.isUsingCachedRun {
@@ -284,6 +288,22 @@ struct ShadeSurface: View {
       return (status == .queued ? "Next run queued" : "Building the next shortlist", "arrow.triangle.2.circlepath", BC.star)
     }
     return nil
+  }
+
+  /// A failed managed run only drives the banner until a newer shortlist has
+  /// published; once `run.generatedAt` is past the failure, it's stale news.
+  private var runFailureIsCurrent: Bool {
+    guard let agentRun = store.agentRun, agentRun.status == .failed else { return false }
+    let failureStamp = agentRun.finishedAt ?? agentRun.updatedAt
+    guard let failure = Self.parseISO(failureStamp) else { return true }
+    guard let generatedAt = store.run?.generatedAt, let generated = Self.parseISO(generatedAt) else { return true }
+    return failure >= generated
+  }
+
+  private static func parseISO(_ value: String) -> Date? {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
   }
 
   private func statusNotice(_ text: String, icon: String, color: Color, identifier: String) -> some View {

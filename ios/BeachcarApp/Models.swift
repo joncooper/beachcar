@@ -547,8 +547,10 @@ struct AuctionListing: Codable, Identifiable, Hashable {
   }
 
   var displayImages: [String] {
+    // Pending images still serve (they're copied lazily on first request);
+    // only failed copies should drop out of the gallery.
     let cached = imageStatus
-      .filter { $0.copied || $0.status == "copied" }
+      .filter { $0.copied || $0.status != "failed" }
       .map(\.url)
       .filter { !$0.isEmpty }
     return cached.isEmpty ? images : cached
@@ -749,8 +751,8 @@ extension RunPayload {
           "concerns": "Rust, title status, rear belts, highway manners",
           "currentTake": "bargain watch",
           "images": [
-            "https://example.com/ui-test-samurai-front.jpg",
-            "https://example.com/ui-test-samurai-cabin.jpg"
+            "/api/images/bring-a-trailer-12k-mile-2000-honda-s2000-8e3f3ab1f0877e-bfb724c260c62042",
+            "/api/images/bring-a-trailer-1957-ford-thunderbird-8e2adf1221e367-2e8c2b3f260f7f7f"
           ],
           "dossier": {
             "summary": "Two-owner Samurai wearing a fresh soft top, with recent brakes, tires, and a rebuilt carburetor. Sold on a clean Connecticut title with service records.",

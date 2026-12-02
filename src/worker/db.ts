@@ -1776,7 +1776,6 @@ export async function importRun(db: D1Database, payload: ImportPayload | Auction
            ON CONFLICT(image_key) DO UPDATE SET
              listing_key = excluded.listing_key,
              source_url = excluded.source_url,
-             r2_key = excluded.r2_key,
              updated_at = CURRENT_TIMESTAMP`,
         )
         .bind(imageKey, listingKey, sourceUrl, r2Key)
@@ -1896,7 +1895,6 @@ export async function mergeListingsIntoRun(
            ON CONFLICT(image_key) DO UPDATE SET
              listing_key = excluded.listing_key,
              source_url = excluded.source_url,
-             r2_key = excluded.r2_key,
              updated_at = CURRENT_TIMESTAMP`,
         )
         .bind(imageKey, listingKey, sourceUrl, r2Key)

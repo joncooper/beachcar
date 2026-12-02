@@ -27,6 +27,7 @@ export interface ImageWarmupResult {
   attemptedVariants: number;
   createdVariants: number;
   failedVariants: number;
+  copiedOriginals: number;
 }
 
 export async function serveImage(env: Env, imageKey: string, url: URL): Promise<Response> {
@@ -53,16 +54,26 @@ export async function prewarmImportedImages(
   options: { maxImages?: number; variants?: ImageVariantName[] } = {},
 ): Promise<ImageWarmupResult> {
   const variants = options.variants || ["thumb", "deck"];
-  const selected = firstImagePerListing(images).slice(0, options.maxImages || 6);
+  // Cover the whole shortlist by default; a daily run is rarely more than
+  // ~24 listings, and lazy variant creation at request time is flaky.
+  const selected = firstImagePerListing(images).slice(0, options.maxImages || 32);
   const result: ImageWarmupResult = {
     attemptedImages: selected.length,
     attemptedVariants: selected.length * variants.length,
     createdVariants: 0,
     failedVariants: 0,
+    copiedOriginals: 0,
   };
 
   for (const image of selected) {
     const row = await importedImageRecord(env, image);
+    if (row.status !== "copied") {
+      try {
+        if (await copyOriginalImage(env, row)) result.copiedOriginals += 1;
+      } catch {
+        result.failedVariants += 1;
+      }
+    }
     for (const variant of variants) {
       try {
         const created = await createImageVariant(env, row, variant);
@@ -143,7 +154,13 @@ async function serveImageVariant(env: Env, row: ImageRecord, variant: ImageVaria
     }
   }
 
-  const body = await createImageVariant(env, row, variant, options);
+  let body: Blob | null;
+  try {
+    body = await createImageVariant(env, row, variant, options);
+  } catch (error) {
+    // Retryable: the app can re-request and lazy creation runs again.
+    return errorResponse(error instanceof Error ? error.message : "Image variant creation failed", 502);
+  }
   if (!body) {
     const missing = `Image variant ${variant} is marked created but missing from storage`;
     await markImageVariantFailed(env.DB, {
@@ -276,6 +293,44 @@ function imageObjectResponse(object: R2ObjectBody): Response {
   headers.set("etag", object.httpEtag);
   headers.set("Cache-Control", "public, max-age=604800, immutable");
   return new Response(object.body, { headers });
+}
+
+async function copyOriginalImage(env: Env, row: ImageRecord): Promise<boolean> {
+  const response = await fetch(row.source_url, {
+    headers: imageFetchHeaders(row.source_url),
+    cf: { cacheTtl: 86400, cacheEverything: true },
+  });
+
+  const fail = async (error: string): Promise<boolean> => {
+    await markImageFailed(env.DB, {
+      imageKey: row.image_key,
+      listingKey: row.listing_key,
+      sourceUrl: row.source_url,
+      r2Key: row.r2_key,
+      error,
+    });
+    return false;
+  };
+
+  if (!response.ok) return fail(`Fetch failed: ${response.status}`);
+  const contentType = response.headers.get("content-type") || "application/octet-stream";
+  if (!contentType.toLowerCase().startsWith("image/")) return fail(`Unexpected content type: ${contentType}`);
+
+  const body = await response.arrayBuffer();
+  const r2Key = r2KeyFor(row.image_key, contentType);
+  await env.IMAGES.put(r2Key, body, {
+    httpMetadata: { contentType },
+    customMetadata: { sourceUrl: row.source_url, listingKey: row.listing_key, imageKey: row.image_key },
+  });
+  await markImageCopied(env.DB, {
+    imageKey: row.image_key,
+    listingKey: row.listing_key,
+    sourceUrl: row.source_url,
+    r2Key,
+    contentType,
+    byteLength: body.byteLength,
+  });
+  return true;
 }
 
 async function cacheAndServeImage(env: Env, row: ImageRecord): Promise<Response> {

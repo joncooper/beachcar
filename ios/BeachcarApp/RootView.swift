@@ -5,6 +5,7 @@ import UIKit
 
 struct RootView: View {
   @Environment(Clerk.self) private var clerk
+  @Environment(\.scenePhase) private var scenePhase
   @StateObject private var store: BeachcarStore
   @State private var authIsPresented = false
   @State private var user: UserPayload?
@@ -169,6 +170,12 @@ struct RootView: View {
       .task {
         if !isUITesting {
           await store.load(tokenProvider: token, cacheScope: user?.id)
+        }
+      }
+      .onChange(of: scenePhase) { _, phase in
+        // Check for new picks whenever the app returns to the foreground.
+        if phase == .active && !isUITesting {
+          Task { await store.load(tokenProvider: token, cacheScope: user?.id) }
         }
       }
   }

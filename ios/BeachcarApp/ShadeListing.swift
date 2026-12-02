@@ -28,9 +28,37 @@ extension AuctionListing {
     isWildcard ? "Wildcard" : lane.label
   }
 
-  /// Compact time string ("1d 6h") used by chrome + chips.
+  /// Auction end date parsed from `endsAt`, when present.
+  var endDate: Date? {
+    guard let endsAt else { return nil }
+    return Self.shadeISODate(endsAt)
+  }
+
+  /// Whether the auction has already ended.
+  var isEnded: Bool {
+    if let endDate { return endDate <= Date() }
+    return false
+  }
+
+  /// Compact time string ("1d 6h") used by chrome + chips. Counts down from
+  /// `endsAt`; listings past their end read "Ended".
   var shadeTime: String {
-    compactTime(timeLeft ?? ends)
+    if let endDate {
+      let interval = endDate.timeIntervalSince(Date())
+      if interval <= 0 { return "Ended" }
+      return Self.compactRemaining(interval)
+    }
+    return compactTime(timeLeft ?? ends)
+  }
+
+  static func compactRemaining(_ interval: TimeInterval) -> String {
+    let minutes = Int(interval / 60)
+    if minutes < 60 { return "\(max(minutes, 1))m" }
+    let hours = minutes / 60
+    if hours < 48 { return "\(hours)h" }
+    let days = hours / 24
+    let remHours = hours % 24
+    return remHours > 0 ? "\(days)d \(remHours)h" : "\(days)d"
   }
 
   /// Whether the auction is ending soon (drives the red pulsing pill).
@@ -76,6 +104,12 @@ extension AuctionListing {
       return min(0.95, max(0.05, p))
     }
     return 0.3
+  }
+
+  /// Whether the valuation is backed by comps (a parsed fair range) or an AI
+  /// value score. Unverified listings don't get a meter position.
+  var valueVerified: Bool {
+    dossier?.valueScore != nil || fairRange != nil
   }
 
   var confidenceLabel: String {

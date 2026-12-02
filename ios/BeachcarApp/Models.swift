@@ -547,8 +547,10 @@ struct AuctionListing: Codable, Identifiable, Hashable {
   }
 
   var displayImages: [String] {
+    // Pending images still serve (they're copied lazily on first request);
+    // only failed copies should drop out of the gallery.
     let cached = imageStatus
-      .filter { $0.copied || $0.status == "copied" }
+      .filter { $0.copied || $0.status != "failed" }
       .map(\.url)
       .filter { !$0.isEmpty }
     return cached.isEmpty ? images : cached
